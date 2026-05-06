@@ -1,0 +1,40 @@
+﻿@MinimalApiExercise_HostAddress = https://localhost:7200
+
+POST {{MinimalApiExercise_HostAddress}}/todoitems
+Content-Type: application/json
+
+{
+  "name":"do the chores",
+  "isComplete":false
+}
+
+###
+GET {{MinimalApiExercise_HostAddress}}/todoitems
+
+###
+
+GET {{MinimalApiExercise_HostAddress}}/todoitems/1
+
+###
+
+PUT {{MinimalApiExercise_HostAddress}}/todoitems/1
+Content-Type: application/json
+
+{
+  "id": 1,
+  "name": "do the api",
+  "isComplete": false
+}
+###
+
+PATCH {{MinimalApiExercise_HostAddress}}/todoitems/1
+Content-Type: application/json
+
+{
+  "name": "make the pancake"
+}
+###
+
+DELETE {{MinimalApiExercise_HostAddress}}/todoitems/1
+
+###
