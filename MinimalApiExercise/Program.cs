@@ -1,82 +1,99 @@
 using Microsoft.EntityFrameworkCore;
 using MinimalApiExercise.Data;
 using MinimalApiExercise.Models.Domain;
+using MinimalApiExercise.Models.DTOs;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<TodoDb>(opt => opt.UseInMemoryDatabase("TodoList"));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
+builder.Services.AddOpenApi(options =>
+{
+    options.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_0; //Selecting OpenAPI version 3.0
+});
+
 var app = builder.Build();
 
-app.MapGet("/", () => "Welcome to the To-Do List API!"); //Homepage endpoint
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi(); //Mapping OpenAPI endpoint
+
+    app.UseSwaggerUI(options => //Enabling Swagger UI
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "v1"); //Mapping Swagger UI endpoint
+    });
+}
 
 var todoItems = app.MapGroup("/todoitems"); //Grouping todo items endpoints
 
-todoItems.MapGet("/", async (TodoDb db) =>
-    await db.Todos.ToListAsync());
+todoItems.MapGet("/", GetAllTodos);
+todoItems.MapGet("/complete", GetCompleteTodos);
+todoItems.MapGet("/{id}", GetTodo);
+todoItems.MapPost("/", CreateTodo);
+todoItems.MapPut("/{id}", UpdateTodo);
+todoItems.MapDelete("/{id}", DeleteTodo);
 
-todoItems.MapGet("/complete", async (TodoDb db) =>
-    await db.Todos.Where(T => T.IsComplete).ToListAsync());
-
-todoItems.MapGet("/{id}", async (int id, TodoDb db) =>
-    await db.Todos.FindAsync(id)
-        is Todo todo
-            ? Results.Ok(todo)
-            : Results.NotFound());
-
-todoItems.MapPost("/", async (Todo todo, TodoDb db) =>
+static async Task<IResult> GetAllTodos(TodoDb db)
 {
-    db.Todos.Add(todo);
+   return TypedResults.Ok(await db.Todos.Select(x => new TodoItemDTO(x)).ToArrayAsync());
+}
+
+static async Task<IResult> GetCompleteTodos(TodoDb db)
+{
+    return TypedResults.Ok(await db.Todos.Where(t => t.IsComplete).Select(x => new TodoItemDTO(x)).ToArrayAsync());
+}
+async Task<IResult> GetTodo(int id, TodoDb db)
+{
+    return await db.Todos.FindAsync(id)
+        is Todo todo
+            ? TypedResults.Ok(new TodoItemDTO(todo))
+            : TypedResults.NotFound();
+}
+async Task<IResult> CreateTodo(TodoCreateDTO todoCreateDTO, TodoDb db)
+{
+    var todoItem = new Todo
+    {
+        IsComplete = todoCreateDTO.IsComplete,
+        Name = todoCreateDTO.Name
+    };
+
+    db.Todos.Add(todoItem);
+
     await db.SaveChangesAsync();
 
-    return Results.Created($"/{todo.Id}", todo);
-});
+    var todoItemDTO = new TodoItemDTO(todoItem);
 
-todoItems.MapPut("/{id}", async (int id, Todo inputTodo, TodoDb db) =>
+    return TypedResults.Created($"/todoitems/{todoItemDTO.Id}", todoItemDTO);
+}
+
+async Task<IResult> UpdateTodo(int id, TodoItemDTO todoItemDTO, TodoDb db)
 {
     var todo = await db.Todos.FindAsync(id);
 
-    if (todo is null) return Results.NotFound();
+    if (todo is null) return TypedResults.NotFound();
 
-    todo.Name = inputTodo.Name;
-    todo.IsComplete = inputTodo.IsComplete;
+    todo.Name = todoItemDTO.Name;
+
+    todo.IsComplete = todoItemDTO.IsComplete;
 
     await db.SaveChangesAsync();
 
-    return Results.NoContent();
-});
+    return TypedResults.NoContent();
+}
 
-todoItems.MapDelete("/{id}", async (int id, TodoDb db) =>
+async Task<IResult> DeleteTodo(int id, TodoDb db)
 {
-    if (await db.Todos.FindAsync(id) is Todo todo)
+    if(await db.Todos.FindAsync(id) is Todo todo)
     {
         db.Todos.Remove(todo);
+
         await db.SaveChangesAsync();
-        return Results.Ok(todo);
-    }
-    return Results.NotFound();
-});
 
-todoItems.MapPatch("/{id}", async (int id, Todo inputTodo, TodoDb db) =>
-{
-    var todo = await db.Todos.FindAsync(id);
-
-    if (todo is null) return Results.NotFound();
-
-    if (!string.IsNullOrEmpty(inputTodo.Name))
-    {
-        todo.Name = inputTodo.Name;
+        return TypedResults.NoContent();
     }
 
-    if (inputTodo.IsComplete != todo.IsComplete)
-    {
-        todo.IsComplete = inputTodo.IsComplete;
-    }
-
-    await db.SaveChangesAsync();
-
-    return Results.NoContent();
-});
+    return TypedResults.NotFound();
+}
 
 app.Run(); 
